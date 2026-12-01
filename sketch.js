@@ -40,6 +40,10 @@ let flash = 0;
 let idle = 0;
 let hoverNote = "";
 
+// the ASCII ramp, darkest on the left, brightest on the right
+let chars = [" ", ".", "-", "=", "+", "%", "O", "0", "$", "#", "@", "W"];
+let GRID = 15;        // one character per 15 pixels. bigger means less face.
+
 let INK = "#F2F0E8";
 let RED = "#DA1C26";
 let BLUE = "#5B6BFF";
@@ -388,7 +392,7 @@ function drawFrame() {
   textSize(11);
   textAlign(CENTER);
   if (stage === "STANDBY") {
-    text("NO VIEWFINDER", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
+    text("THIS IS NOT THE PICTURE. THE CAMERA SEES MORE THAN YOU DO.", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
   }
   if (stage === "EXPOSED") {
     text("LATENT _ NOBODY HAS SEEN IT, INCLUDING YOU", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
@@ -403,22 +407,6 @@ function drawBlindViewfinder() {
   let cx = FRAME_X + FRAME_W / 2;
   let cy = FRAME_Y + FRAME_H / 2;
 
-  // slow chemical fog
-  noStroke();
-  for (let i = 0; i < 60; i++) {
-    let n = noise(i * 0.7, frameCount * 0.006);
-    let m = noise(i * 0.7 + 40, frameCount * 0.006);
-    let x = FRAME_X + n * FRAME_W;
-    let y = FRAME_Y + m * FRAME_H;
-    let s = 30 + noise(i, frameCount * 0.01) * 90;
-    if (i % 2 === 0) {
-      fill(40, 20, 70, 13);
-    } else {
-      fill(70, 18, 26, 11);
-    }
-    circle(x, y, s);
-  }
-
   if (stage === "EXPOSED") {
     noStroke();
     fill(26, 28, 34, 190);
@@ -431,6 +419,10 @@ function drawBlindViewfinder() {
     return;
   }
 
+  if (camReady === true) {
+    drawAscii();
+  }
+
   stroke(GRN);
   strokeWeight(1.2);
   noFill();
@@ -440,6 +432,61 @@ function drawBlindViewfinder() {
   line(cx, cy - 40, cx, cy - 14);
   line(cx, cy + 14, cx, cy + 40);
   noStroke();
+}
+
+// ===================================================================
+// THE ASCII PREVIEW
+// Not a viewfinder. The camera is read one pixel every GRID pixels,
+// that pixel's brightness picks a character, and then the brightness
+// is knocked about at random before it picks. So there is a person
+// shaped thing on screen and no face in it.
+// ===================================================================
+function drawAscii() {
+  cam.loadPixels();
+  if (cam.pixels.length < 4) {
+    return;
+  }
+
+  noStroke();
+  textAlign(LEFT);
+  textSize(GRID);
+
+  for (let y = 0; y < FRAME_H; y = y + GRID) {
+    for (let x = 0; x < FRAME_W; x = x + GRID) {
+      // the matching pixel in the camera image
+      let camX = floor(map(x, 0, FRAME_W, 0, cam.width));
+      let camY = floor(map(y, 0, FRAME_H, 0, cam.height));
+
+      // pixels is one long list, 4 numbers per pixel: R G B A
+      let i = (camX + camY * cam.width) * 4;
+
+      let r = cam.pixels[i];
+      let g = cam.pixels[i + 1];
+      let b = cam.pixels[i + 2];
+      let avg = (r + g + b) / 3;
+
+      // the static. this is what destroys the face.
+      avg = avg + random(-70, 70);
+      if (avg < 0) {
+        avg = 0;
+      }
+      if (avg > 255) {
+        avg = 255;
+      }
+
+      let c = floor(map(avg, 0, 255, 0, chars.length - 1));
+
+      // one cell in eight is pure noise, and those come out blue
+      if (random(1) < 0.12) {
+        c = floor(random(chars.length));
+        fill(70, 84, 200, 150);
+      } else {
+        fill(55 + avg * 0.6, 20, 24, 200);
+      }
+
+      text(chars[c], FRAME_X + x, FRAME_Y + y + GRID);
+    }
+  }
 }
 
 function drawChemistry() {
@@ -604,5 +651,4 @@ function twoDigits(n) {
     return "0" + n;
   }
   return "" + n;
-
 }
