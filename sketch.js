@@ -68,13 +68,13 @@ function setup() {
   let startX = 330;
   let gap = 180;
   dials.push(new Dial(startX, DIAL_Y, "DEVELOPER", 0.60, 1.70, 1.10,
-    "TIME IN THE TANK. LONGER MEANS BRIGHTER AND FLATTER."));
+    "TIME IN THE TANK. LONGER MEANS BRIGHTER, AND PAST A POINT IT FOGS RED."));
   dials.push(new Dial(startX + gap, DIAL_Y, "TEMPERATURE", 0.50, 1.70, 1.05,
-    "WARM CHEMISTRY WORKS HARDER. IT PUSHES CONTRAST UP."));
+    "WARM CHEMISTRY RUNS MAGENTA AND HARD. COLD RUNS CYAN AND FLAT."));
   dials.push(new Dial(startX + gap * 2, DIAL_Y, "AGITATION", 0, 34, 10,
-    "HOW HARD YOU SHAKE THE TANK. MORE SHAKING, MORE GRAIN."));
+    "HOW HARD YOU SHAKE THE TANK. GRAIN, AND SURGE MARKS ACROSS THE FRAME."));
   dials.push(new Dial(startX + gap * 3, DIAL_Y, "FIXER AGE", 0, 1, 0.45,
-    "OLD CHEMISTRY LEAKS. HIGHLIGHTS GO RED, SHADOWS GO BLUE."));
+    "OLD CHEMISTRY STAINS IN PATCHES AND EATS THE EDGES OF THE ROLL FIRST."));
 }
 
 
@@ -170,7 +170,34 @@ class Negative {
       soft = 0.35;
     }
 
+    // every run puts the stains somewhere new
+    let seedA = random(1000);
+    let seedB = random(1000);
+
+    // THE LOOKUP TABLES.
+    // the leaks need to know where a pixel sits, not just how bright
+    // it is, otherwise they come out as a flat grade over the whole
+    // frame instead of as stains. working that out with sin() for
+    // every pixel is three hundred thousand sums. instead the waves
+    // are worked out once per column and once per row, which is about
+    // a thousand, and the loop just reads them.
+    let colWave = [];
+    for (let c = 0; c < out.width; c++) {
+      colWave.push(sin(c * 0.013 + seedA));
+    }
+    let rowWave = [];
+    let surgeWave = [];
+    for (let w = 0; w < out.height; w++) {
+      rowWave.push(sin(w * 0.017 + seedB));
+      surgeWave.push(sin(w * 0.35 + seedB));
+    }
+
     for (let i = 0; i < out.pixels.length; i = i + 4) {
+      // where this pixel is on the frame
+      let p = i / 4;
+      let col = p % out.width;
+      let row = (p - col) / out.width;
+
       let r = out.pixels[i];
       let g = out.pixels[i + 1];
       let b = out.pixels[i + 2];
@@ -180,25 +207,52 @@ class Negative {
       g = g * dev;
       b = b * dev;
 
+      // left in too long and the whole frame fogs, and the fog is red
+      let over = dev - 1.15;
+      if (over > 0) {
+        r = r + over * 150;
+        g = g + over * 40;
+        b = b + over * 18;
+      }
+
       // 2. TEMPERATURE _ contrast, pushed away from mid grey
       r = (r - 128) * temp * soft + 128;
       g = (g - 128) * temp * soft + 128;
       b = (b - 128) * temp * soft + 128;
 
-      // 3. FIXER AGE _ the chemical leak
+      // warm chemistry runs magenta, cold chemistry runs cyan
+      let cast = (temp - 1.05) * 125;
+      r = r + cast;
+      b = b - cast;
+
+      // 3. FIXER AGE _ the leak, in patches rather than evenly
+      let patch = 0.55 + 0.45 * colWave[col] * rowWave[row];
       let lum = (r + g + b) / 3;
       let leak = map(lum, 0, 255, -1, 1);
-      r = r + leak * 78 * age;
-      b = b - leak * 78 * age;
+      let bleed = 135 * age * patch;
+      r = r + leak * bleed;
+      b = b - leak * bleed;
       if (leak > 0) {
-        g = g - leak * 38 * age;   // pulling green down turns yellow into red
+        g = g - leak * bleed * 0.5;   // pulling green down turns yellow into red
       }
 
-      // 4. AGITATION _ grain. this is why no two runs match.
+      // the edges of a roll always go first
+      let edge = 0;
+      if (col < 70) {
+        edge = (70 - col) / 70;
+      }
+      if (col > out.width - 70) {
+        edge = (col - (out.width - 70)) / 70;
+      }
+      r = r + edge * age * 175;
+      b = b - edge * age * 65;
+
+      // 4. AGITATION _ grain, and surge marks across the frame
       let n = random(-grain, grain);
-      r = r + n;
-      g = g + n;
-      b = b + n;
+      let surge = surgeWave[row] * agit * 1.2;
+      r = r + n + surge;
+      g = g + n + surge * 0.55;
+      b = b + n + surge * 0.25;
 
       out.pixels[i] = r;
       out.pixels[i + 1] = g;
@@ -435,7 +489,7 @@ function drawBlindViewfinder() {
 }
 
 // ===================================================================
-// THE ASCII PREVIEW
+// THE THERMAL PREVIEW
 // Not a viewfinder. The camera is read one pixel every GRID pixels,
 // that pixel's brightness picks a character, and then the brightness
 // is knocked about at random before it picks. So there is a person
@@ -450,6 +504,10 @@ function drawAscii() {
   noStroke();
   textAlign(LEFT);
   textSize(GRID);
+
+  // cold ground, so the warm things stand out of it
+  fill(5, 9, 34);
+  rect(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
 
   for (let y = 0; y < FRAME_H; y = y + GRID) {
     for (let x = 0; x < FRAME_W; x = x + GRID) {
@@ -466,7 +524,7 @@ function drawAscii() {
       let avg = (r + g + b) / 3;
 
       // the static. this is what destroys the face.
-      avg = avg + random(-70, 70);
+      avg = avg + random(-60, 60);
       if (avg < 0) {
         avg = 0;
       }
@@ -476,17 +534,41 @@ function drawAscii() {
 
       let c = floor(map(avg, 0, 255, 0, chars.length - 1));
 
-      // one cell in eight is pure noise, and those come out blue
+      // one cell in eight is a dead sensor cell, and reads as cold
       if (random(1) < 0.12) {
         c = floor(random(chars.length));
-        fill(70, 84, 200, 150);
+        fill(40, 50, 170, 150);
       } else {
-        fill(55 + avg * 0.6, 20, 24, 200);
+        heat(avg);
       }
 
       text(chars[c], FRAME_X + x, FRAME_Y + y + GRID);
     }
   }
+
+  // the calibration sweep, the way a thermal camera re-zeroes itself
+  noStroke();
+  fill(220, 235, 255, 16);
+  rect(FRAME_X, FRAME_Y + (frameCount * 2) % FRAME_H, FRAME_W, 16);
+}
+
+// ---- the heat ramp -------------------------------------------------
+// cold is deep blue, then violet, then red, then orange, then white.
+// four bands, and map() slides the colour along inside each one.
+function heat(v) {
+  if (v < 64) {
+    fill(map(v, 0, 64, 8, 62), map(v, 0, 64, 8, 22), map(v, 0, 64, 48, 158), 215);
+    return;
+  }
+  if (v < 128) {
+    fill(map(v, 64, 128, 62, 205), map(v, 64, 128, 22, 36), map(v, 64, 128, 158, 92), 225);
+    return;
+  }
+  if (v < 192) {
+    fill(map(v, 128, 192, 205, 255), map(v, 128, 192, 36, 142), map(v, 128, 192, 92, 20), 235);
+    return;
+  }
+  fill(255, map(v, 192, 255, 142, 248), map(v, 192, 255, 20, 198), 245);
 }
 
 function drawChemistry() {
