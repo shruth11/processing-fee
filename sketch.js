@@ -1,13 +1,5 @@
 // ===================================================================
 // PROCESSING FEE  _  Project B
-// Creative Coding Lab F26  ·  Shruthi Swaminathan
-//
-// A camera with no viewfinder. You take a picture of yourself and you
-// cannot see it. To see it you mix the chemistry and develop it, and
-// every development damages the negative a little more.
-//
-// The class this project is built around is NEGATIVE.
-// ===================================================================
 
 let neg;              // Negative  _ the hard class
 let dials = [];       // Dial      _ the four chemicals
