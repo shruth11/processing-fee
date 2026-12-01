@@ -639,10 +639,17 @@ function drawButton(x, y, label, on) {
 }
 
 function drawScanlines() {
+  // only over the panel, so the film around it stays clean. drawn out
+  // here rather than inside the scale() so the lines stay one pixel.
+  let x1 = ox + 140 * fit;
+  let x2 = ox + 1060 * fit;
+  let y1 = oy + 16 * fit;
+  let y2 = oy + 888 * fit;
+
   stroke(0, 0, 0, 70);
   strokeWeight(1);
-  for (let y = 0; y < height; y = y + 3) {
-    line(0, y, width, y);
+  for (let y = y1; y < y2; y = y + 3) {
+    line(x1, y, x2, y);
   }
   noStroke();
 }
