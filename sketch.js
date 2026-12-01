@@ -1,5 +1,13 @@
 // ===================================================================
 // PROCESSING FEE  _  Project B
+// Creative Coding Lab F26  ·  Shruthi Swaminathan
+//
+// A camera with no viewfinder. You take a picture of yourself and you
+// cannot see it. To see it you mix the chemistry and develop it, and
+// every development damages the negative a little more.
+//
+// The class this project is built around is NEGATIVE.
+// ===================================================================
 
 let neg;              // Negative  _ the hard class
 let dials = [];       // Dial      _ the four chemicals
@@ -89,7 +97,9 @@ function draw() {
     camReady = true;
   }
 
-  background(6, 7, 10);
+  // the canvas is left see through so the film strips behind the page
+  // show around the edges of the interface
+  clear();
 
   // ---- THE INVISIBLE CAPTURE -------------------------------------
   // the webcam is painted into the frame and read straight back with
@@ -107,6 +117,11 @@ function draw() {
   push();
   translate(ox, oy);
   scale(fit);
+
+  // a dark panel laid over the film so the interface stays readable
+  noStroke();
+  fill(6, 8, 20, 229);
+  rect(140, 16, 920, 872);
 
   drawHeader();
   drawFrame();
