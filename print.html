@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Processing Fee — Printer Test</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #06070A;
+      color: #F2F0E8;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    .wrap {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 48px 20px 80px 20px;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 26px;
+      letter-spacing: 8px;
+      color: #DA1C26;
+    }
+
+    .sub {
+      margin: 0 0 34px 0;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #95FF30;
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    button, select {
+      background: transparent;
+      border: 1px solid #DA1C26;
+      color: #DA1C26;
+      font-family: inherit;
+      font-size: 13px;
+      letter-spacing: 3px;
+      padding: 12px 20px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      border-color: #222B1C;
+      color: #55604C;
+      cursor: default;
+    }
+
+    button:not(:disabled):hover {
+      background: #DA1C26;
+      color: #06070A;
+    }
+
+    select {
+      border-color: #5B6BFF;
+      color: #5B6BFF;
+    }
+
+    label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #55604C;
+    }
+
+    #log {
+      margin-top: 26px;
+      padding: 16px;
+      border: 1px solid #222B1C;
+      min-height: 160px;
+      font-size: 12px;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      color: #8E9683;
+    }
+
+    .ok { color: #95FF30; }
+    .bad { color: #DA1C26; }
+
+    .note {
+      margin-top: 30px;
+      font-size: 11px;
+      line-height: 2;
+      color: #55604C;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <h1>PRINTER TEST</h1>
+    <p class="sub">// PROCESSING FEE &middot; SERIAL CHECK</p>
+
+    <div class="row">
+      <label>SPEED</label>
+      <select id="baud">
+        <option value="9600" selected>9600</option>
+        <option value="19200">19200</option>
+        <option value="38400">38400</option>
+        <option value="57600">57600</option>
+        <option value="115200">115200</option>
+      </select>
+      <button id="connect">CONNECT</button>
+    </div>
+
+    <div class="row">
+      <button id="test" disabled>PRINT TEST</button>
+      <button id="feed" disabled>FEED</button>
+      <button id="disconnect" disabled>DISCONNECT</button>
+    </div>
+
+    <div id="log">Not connected.</div>
+
+    <div class="note">
+      Chrome or Edge only. Safari and Firefox cannot talk to serial ports.<br>
+      Pick the port named something like <b>usbserial</b> or <b>wchusbserial</b>.<br>
+      The speed must match the printer's self-test page.
+    </div>
+
+  </div>
+
+  <script>
+    var port = null;
+    var writer = null;
+
+    var logEl = document.getElementById("log");
+    var baudEl = document.getElementById("baud");
+    var connectBtn = document.getElementById("connect");
+    var testBtn = document.getElementById("test");
+    var feedBtn = document.getElementById("feed");
+    var disconnectBtn = document.getElementById("disconnect");
+
+    function log(msg, cls) {
+      var line = document.createElement("div");
+      if (cls) { line.className = cls; }
+      line.textContent = msg;
+      if (logEl.textContent === "Not connected.") { logEl.textContent = ""; }
+      logEl.appendChild(line);
+    }
+
+    function setConnected(on) {
+      testBtn.disabled = !on;
+      feedBtn.disabled = !on;
+      disconnectBtn.disabled = !on;
+      connectBtn.disabled = on;
+      baudEl.disabled = on;
+    }
+
+    if (!("serial" in navigator)) {
+      log("This browser has no serial support. Use Chrome or Edge.", "bad");
+      connectBtn.disabled = true;
+    }
+
+    connectBtn.onclick = async function () {
+      try {
+        port = await navigator.serial.requestPort();
+        var rate = parseInt(baudEl.value, 10);
+        await port.open({
+          baudRate: rate,
+          dataBits: 8,
+          stopBits: 1,
+          parity: "none",
+          flowControl: "none"
+        });
+        writer = port.writable.getWriter();
+        setConnected(true);
+        log("Port open at " + rate + " baud, 8N1.", "ok");
+        log("Press PRINT TEST.");
+      } catch (err) {
+        log("Could not open the port: " + err.message, "bad");
+      }
+    };
+
+    disconnectBtn.onclick = async function () {
+      try {
+        if (writer) { writer.releaseLock(); writer = null; }
+        if (port) { await port.close(); port = null; }
+        setConnected(false);
+        log("Closed.");
+      } catch (err) {
+        log("Error closing: " + err.message, "bad");
+      }
+    };
+
+    async function send(bytes) {
+      await writer.write(new Uint8Array(bytes));
+    }
+
+    function ascii(str) {
+      var out = [];
+      for (var i = 0; i < str.length; i++) {
+        out.push(str.charCodeAt(i) & 0xFF);
+      }
+      return out;
+    }
+
+    testBtn.onclick = async function () {
+      try {
+        log("Sending...");
+
+        // ESC @  _ wake the printer up and clear anything left over
+        await send([0x1B, 0x40]);
+
+        // ESC a 1  _ centre
+        await send([0x1B, 0x61, 0x01]);
+
+        // ESC ! 48  _ double height and width
+        await send([0x1B, 0x21, 0x30]);
+        await send(ascii("PROCESSING FEE
+"));
+
+        // ESC ! 0  _ back to normal
+        await send([0x1B, 0x21, 0x00]);
+        await send(ascii("SERIAL LINK OK
+"));
+        await send(ascii("--------------------------------
+"));
+
+        // ESC a 0  _ left
+        await send([0x1B, 0x61, 0x00]);
+        await send(ascii("SPEED      " + baudEl.value + " 8N1
+"));
+        await send(ascii("TIME       " + new Date().toLocaleTimeString() + "
+"));
+        await send(ascii("WIDTH      32 CHARACTERS
+"));
+        await send(ascii("--------------------------------
+"));
+        await send(ascii("01234567890123456789012345678901
+"));
+
+        // ESC d 4  _ feed four lines so it clears the tear bar
+        await send([0x1B, 0x64, 0x04]);
+
+        log("Sent. Something should be coming out.", "ok");
+      } catch (err) {
+        log("Send failed: " + err.message, "bad");
+      }
+    };
+
+    feedBtn.onclick = async function () {
+      try {
+        await send([0x1B, 0x64, 0x03]);
+        log("Fed 3 lines.");
+      } catch (err) {
+        log("Feed failed: " + err.message, "bad");
+      }
+    };
+  </script>
+</body>
+
+</html>
