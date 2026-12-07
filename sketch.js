@@ -699,8 +699,15 @@ function drawSteps() {
 function drawChemistry() {
   hoverNote = "";
   for (let i = 0; i < dials.length; i++) {
+    // only drag while the button is actually down. if a mouse up ever
+    // goes missing, this lets go rather than leaving a dial stuck to
+    // the cursor.
     if (i === heldDial) {
-      dials[i].drag();
+      if (mouseIsPressed === true) {
+        dials[i].drag();
+      } else {
+        heldDial = -1;
+      }
     }
     if (dials[i].over() === true || i === heldDial) {
       hoverNote = dials[i].note;
