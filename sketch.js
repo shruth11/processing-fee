@@ -26,30 +26,39 @@ let ox = 0;
 let oy = 0;
 let fit = 1;          // shrinks the whole sheet so it always fits the window
 
-let FRAME_W = 675;
-let FRAME_H = 450;
-let FRAME_X = 262;    // (1200 - 675) / 2
-let FRAME_Y = 110;
+let FRAME_W = 630;
+let FRAME_H = 420;
+let FRAME_X = 285;    // (1200 - 630) / 2
+let FRAME_Y = 92;
 
-let DIAL_Y = 672;
-let BTN_Y = 782;
-let BTN_W = 170;
-let BTN_H = 46;
+let STATUS_Y = 548;   // what just happened
+let STEP_Y = 588;     // what to do next, the big bright line
+let NOTE_Y = 632;     // what the dial you are touching does
+
+let DIAL_Y = 690;
+let BTN_Y = 806;
+let BTN_W = 190;
+let BTN_H = 52;
 
 let flash = 0;
 let idle = 0;
 let hoverNote = "";
+
+// which dial the mouse grabbed. -1 is none.
+// holding on to it means the cursor can wander off the dial mid drag
+// and still keep turning it, which is what kept going wrong before.
+let heldDial = -1;
 
 // the ASCII ramp, darkest on the left, brightest on the right
 let chars = [" ", ".", "-", "=", "+", "%", "O", "0", "$", "#", "@", "W"];
 let GRID = 15;        // one character per 15 pixels. bigger means less face.
 
 let INK = "#F2F0E8";
-let RED = "#DA1C26";
-let BLUE = "#5B6BFF";
-let GRN = "#95FF30";
-let DIM = "#55604C";
-let LINE = "#222B1C";
+let RED = "#FF3B45";
+let BLUE = "#7C8BFF";
+let GRN = "#A6FF4D";
+let DIM = "#A8B89B";
+let LINE = "#3A4733";
 
 
 function setup() {
@@ -65,16 +74,16 @@ function setup() {
   receipt = new Receipt();
 
   // four dials in one centred row
-  let startX = 330;
-  let gap = 180;
-  dials.push(new Dial(startX, DIAL_Y, "DEVELOPER", 0.60, 1.70, 1.10,
-    "TIME IN THE TANK. LONGER MEANS BRIGHTER, AND PAST A POINT IT FOGS RED."));
-  dials.push(new Dial(startX + gap, DIAL_Y, "TEMPERATURE", 0.50, 1.70, 1.05,
-    "WARM CHEMISTRY RUNS MAGENTA AND HARD. COLD RUNS CYAN AND FLAT."));
-  dials.push(new Dial(startX + gap * 2, DIAL_Y, "AGITATION", 0, 34, 10,
-    "HOW HARD YOU SHAKE THE TANK. GRAIN, AND SURGE MARKS ACROSS THE FRAME."));
+  let startX = 300;
+  let gap = 200;
+  dials.push(new Dial(startX, DIAL_Y, "DEVELOPER", 0.50, 1.80, 1.10,
+    "TIME IN THE TANK. LONGER IS BRIGHTER. TOO LONG AND IT FOGS RED."));
+  dials.push(new Dial(startX + gap, DIAL_Y, "TEMPERATURE", 0.40, 1.80, 1.05,
+    "WARM RUNS MAGENTA AND HARD. COLD RUNS CYAN AND FLAT."));
+  dials.push(new Dial(startX + gap * 2, DIAL_Y, "AGITATION", 0, 40, 10,
+    "HOW HARD YOU SHAKE THE TANK. GRAIN, THEN STREAKS ACROSS THE FRAME."));
   dials.push(new Dial(startX + gap * 3, DIAL_Y, "FIXER AGE", 0, 1, 0.45,
-    "OLD CHEMISTRY STAINS IN PATCHES AND EATS THE EDGES OF THE ROLL FIRST."));
+    "OLD CHEMISTRY STAINS IN PATCHES AND EATS THE EDGES OF THE ROLL."));
 }
 
 
@@ -120,15 +129,16 @@ function draw() {
 
   // a dark panel laid over the film so the interface stays readable
   noStroke();
-  fill(6, 8, 20, 229);
-  rect(140, 16, 920, 872);
+  fill(6, 8, 20, 232);
+  rect(120, 14, 960, 874);
 
   drawHeader();
   drawFrame();
+  drawSteps();
   drawChemistry();
   drawButtons();
   if (stage === "SAVED") {
-    receipt.display(262, 848, 675);
+    receipt.display(285, 884, 630);
   }
 
   pop();
@@ -136,7 +146,7 @@ function draw() {
   drawScanlines();
 
   idle = idle + 1;
-  if (idle > 2400 && stage !== "STANDBY") {
+  if (idle > 2700 && stage !== "STANDBY") {
     reset();
   }
 }
@@ -151,6 +161,7 @@ class Negative {
     this.image = null;    // what came out of the tank this time
     this.wear = 0;        // permanent damage, grows every run
     this.runs = 0;
+    this.ruin = 0;        // how far the last run was pushed past sense
   }
 
   expose(shot) {
@@ -158,6 +169,7 @@ class Negative {
     this.image = null;
     this.wear = 0;
     this.runs = 0;
+    this.ruin = 0;
   }
 
   hasFrame() {
@@ -171,7 +183,19 @@ class Negative {
     let out = this.latent.get();    // a COPY. the original survives.
     out.loadPixels();
 
-    let grain = agit + this.wear * 16;
+    // ---- HOW FAR PAST SENSE ARE THE DIALS ------------------------
+    // inside the normal band each chemical just changes the picture.
+    // out at the ends it stops being chemistry and starts being damage.
+    let ruin = 0;
+    if (dev > 1.45) { ruin = ruin + (dev - 1.45) * 2.4; }
+    if (dev < 0.72) { ruin = ruin + (0.72 - dev) * 2.4; }
+    if (temp > 1.45) { ruin = ruin + (temp - 1.45) * 2.2; }
+    if (temp < 0.66) { ruin = ruin + (0.66 - temp) * 2.2; }
+    if (agit > 28) { ruin = ruin + (agit - 28) * 0.075; }
+    if (age > 0.80) { ruin = ruin + (age - 0.80) * 3.2; }
+    this.ruin = ruin;
+
+    let grain = agit + this.wear * 16 + ruin * 45;
     let soft = 1 - this.wear * 0.17;
     if (soft < 0.35) {
       soft = 0.35;
@@ -261,6 +285,23 @@ class Negative {
       g = g + n + surge * 0.55;
       b = b + n + surge * 0.25;
 
+      // ---- THE RUIN --------------------------------------------
+      // only happens out at the ends of the dials. the emulsion
+      // blisters in patches and lifts off the roll in bands.
+      if (ruin > 0) {
+        let rot = ruin * (0.5 + 0.5 * colWave[col] * rowWave[row]);
+        if (rot > 0.5) {
+          r = r + 170 * rot;
+          g = g - 70 * rot;
+          b = b - 100 * rot;
+        }
+        if (ruin > 0.85 && surgeWave[row] > 0.84) {
+          r = 250;
+          g = 242;
+          b = 226;
+        }
+      }
+
       out.pixels[i] = r;
       out.pixels[i + 1] = g;
       out.pixels[i + 2] = b;
@@ -287,60 +328,110 @@ class Dial {
     this.hi = hi;
     this.value = start;
     this.note = note;
-    this.r = 34;
+    this.r = 42;
+
+    // where the mouse grabbed, and what the value was at that moment
+    this.grabX = 0;
+    this.grabValue = start;
   }
 
+  // a generous target. the old one was the size of the dial itself,
+  // which is hard to hit on a trackpad.
   over() {
-    if (dist(sheetX(), sheetY(), this.x, this.y) < this.r + 16) {
+    if (dist(sheetX(), sheetY(), this.x, this.y) < this.r + 30) {
       return true;
     }
     return false;
   }
 
-  update() {
-    if (mouseIsPressed === true) {
-      if (this.over() === true) {
-        this.value = map(sheetX(), this.x - 50, this.x + 50, this.lo, this.hi);
-        if (this.value < this.lo) {
-          this.value = this.lo;
-        }
-        if (this.value > this.hi) {
-          this.value = this.hi;
-        }
-        idle = 0;
-      }
+  grab() {
+    this.grabX = sheetX();
+    this.grabValue = this.value;
+  }
+
+  // dragging is RELATIVE to where you grabbed, so the needle never
+  // jumps to the cursor, and 240 pixels covers the whole range
+  drag() {
+    let moved = sheetX() - this.grabX;
+    this.value = this.grabValue + (moved / 240) * (this.hi - this.lo);
+    if (this.value < this.lo) {
+      this.value = this.lo;
     }
-    if (this.over() === true) {
-      hoverNote = this.note;
+    if (this.value > this.hi) {
+      this.value = this.hi;
+    }
+    idle = 0;
+  }
+
+  // the far ends of the travel, where the chemistry turns into damage
+  danger() {
+    let f = map(this.value, this.lo, this.hi, 0, 1);
+    if (f < 0.12 || f > 0.88) {
+      return true;
+    }
+    return false;
+  }
+
+  // a sweep of short straight steps. 270 degrees, not 180, so there
+  // is somewhere to go at both ends.
+  sweep(from, to, rad) {
+    let steps = 36;
+    for (let i = 0; i < steps; i++) {
+      let a1 = map(i, 0, steps, from, to);
+      let a2 = map(i + 1, 0, steps, from, to);
+      line(this.x + cos(radians(a1)) * rad, this.y + sin(radians(a1)) * rad,
+        this.x + cos(radians(a2)) * rad, this.y + sin(radians(a2)) * rad);
     }
   }
 
-  display() {
-    let a = map(this.value, this.lo, this.hi, 140, 400);
+  display(held) {
+    let a = map(this.value, this.lo, this.hi, 135, 405);
 
+    // the empty track
     noFill();
-    stroke(RED);
-    strokeWeight(1.6);
-    circle(this.x, this.y, this.r * 2);
+    strokeWeight(4);
+    stroke(LINE);
+    this.sweep(135, 405, this.r);
 
-    stroke(BLUE);
-    strokeWeight(2.6);
+    // how far along you have turned it
+    if (this.danger() === true) {
+      stroke(RED);
+    } else {
+      stroke(BLUE);
+    }
+    strokeWeight(5);
+    this.sweep(135, a, this.r);
+
+    // the needle
+    strokeWeight(4);
+    stroke(INK);
     line(this.x, this.y,
-      this.x + cos(radians(a)) * (this.r - 7),
-      this.y + sin(radians(a)) * (this.r - 7));
+      this.x + cos(radians(a)) * (this.r - 6),
+      this.y + sin(radians(a)) * (this.r - 6));
 
+    // the hub, filled in while you are holding it
     noStroke();
-    fill(RED);
-    circle(this.x, this.y, 5);
+    if (held === true) {
+      fill(GRN);
+      circle(this.x, this.y, 16);
+    } else {
+      fill(RED);
+      circle(this.x, this.y, 10);
+    }
 
     fill(DIM);
     textAlign(CENTER);
-    textSize(10);
-    text(this.label, this.x, this.y + this.r + 24);
+    textSize(15);
+    text(this.label, this.x, this.y + this.r + 32);
 
-    fill(GRN);
-    textSize(14);
-    text(this.readout(), this.x, this.y + this.r + 44);
+    if (this.danger() === true) {
+      fill(RED);
+    } else {
+      fill(GRN);
+    }
+    textSize(24);
+    text(this.readout(), this.x, this.y + this.r + 60);
+    textAlign(LEFT);
   }
 
   readout() {
@@ -381,17 +472,19 @@ class Receipt {
 
   display(x, y, w) {
     noStroke();
-    textSize(10);
+    textSize(13);
     fill(RED);
     textAlign(LEFT);
     text("KEPT " + nowStamp(), x, y);
     textAlign(CENTER);
     for (let i = 0; i < this.labels.length; i++) {
-      let cx = x + 120 + i * 95;
+      let cx = x + 130 + i * 95;
       fill(DIM);
-      text(this.labels[i], cx, y);
+      text(this.labels[i], cx, y - 16);
       fill(GRN);
-      text(this.values[i], cx, y + 16);
+      textSize(17);
+      text(this.values[i], cx, y + 4);
+      textSize(13);
     }
     textAlign(LEFT);
   }
@@ -405,19 +498,18 @@ class Receipt {
 function drawHeader() {
   noStroke();
   fill(RED);
-  textSize(30);
+  textSize(42);
   textAlign(CENTER);
-  text("PROCESSING FEE", SHEET_W / 2, 62);
-  textAlign(LEFT);
+  text("PROCESSING FEE", SHEET_W / 2, 66);
 
   // camera state as a dot, not a sentence
-  noStroke();
   if (camReady === true) {
     fill(GRN);
   } else {
     fill(RED);
   }
-  circle(FRAME_X + 8, 70, 7);
+  circle(FRAME_X + 8, 52, 11);
+  textAlign(LEFT);
 }
 
 function drawFrame() {
@@ -435,9 +527,9 @@ function drawFrame() {
 
   // corner brackets only
   stroke(RED);
-  strokeWeight(2);
+  strokeWeight(3);
   noFill();
-  let L = 20;
+  let L = 24;
   line(FRAME_X, FRAME_Y + L, FRAME_X, FRAME_Y);
   line(FRAME_X, FRAME_Y, FRAME_X + L, FRAME_Y);
   line(FRAME_X + FRAME_W - L, FRAME_Y, FRAME_X + FRAME_W, FRAME_Y);
@@ -447,21 +539,6 @@ function drawFrame() {
   line(FRAME_X + L, FRAME_Y + FRAME_H, FRAME_X, FRAME_Y + FRAME_H);
   line(FRAME_X, FRAME_Y + FRAME_H, FRAME_X, FRAME_Y + FRAME_H - L);
   noStroke();
-
-  // one short line, centred
-  fill(DIM);
-  textSize(11);
-  textAlign(CENTER);
-  if (stage === "STANDBY") {
-    text("THIS IS NOT THE PICTURE. THE CAMERA SEES MORE THAN YOU DO.", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
-  }
-  if (stage === "EXPOSED") {
-    text("LATENT _ NOBODY HAS SEEN IT, INCLUDING YOU", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
-  }
-  if (stage === "DEVELOPED" || stage === "SAVED") {
-    text("DEVELOPED " + neg.runs + "x _ AGAIN IS DIFFERENT AND WORSE", SHEET_W / 2, FRAME_Y + FRAME_H + 30);
-  }
-  textAlign(LEFT);
 }
 
 function drawBlindViewfinder() {
@@ -470,12 +547,12 @@ function drawBlindViewfinder() {
 
   if (stage === "EXPOSED") {
     noStroke();
-    fill(26, 28, 34, 190);
+    fill(26, 28, 34, 195);
     rect(FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
     fill(DIM);
     textAlign(CENTER);
-    textSize(18);
-    text("LATENT", cx, cy + 6);
+    textSize(26);
+    text("LATENT", cx, cy + 8);
     textAlign(LEFT);
     return;
   }
@@ -485,13 +562,13 @@ function drawBlindViewfinder() {
   }
 
   stroke(GRN);
-  strokeWeight(1.2);
+  strokeWeight(1.6);
   noFill();
-  circle(cx, cy, 48);
-  line(cx - 40, cy, cx - 14, cy);
-  line(cx + 14, cy, cx + 40, cy);
-  line(cx, cy - 40, cx, cy - 14);
-  line(cx, cy + 14, cx, cy + 40);
+  circle(cx, cy, 52);
+  line(cx - 44, cy, cx - 16, cy);
+  line(cx + 16, cy, cx + 44, cy);
+  line(cx, cy - 44, cx, cy - 16);
+  line(cx, cy + 16, cx, cy + 44);
   noStroke();
 }
 
@@ -578,39 +655,81 @@ function heat(v) {
   fill(255, map(v, 192, 255, 142, 248), map(v, 192, 255, 20, 198), 245);
 }
 
+
+// ===================================================================
+// THE INSTRUCTIONS
+// Film photography is not something most people have done, so the
+// piece has to say what to do out loud rather than wait to be solved.
+// ===================================================================
+function drawSteps() {
+  noStroke();
+  textAlign(CENTER);
+
+  // what just happened
+  fill(DIM);
+  textSize(17);
+  if (stage === "STANDBY") {
+    text("THIS IS NOT THE PICTURE. THE CAMERA SEES MORE THAN YOU DO.", SHEET_W / 2, STATUS_Y);
+  }
+  if (stage === "EXPOSED") {
+    text("A PHOTOGRAPH OF YOU EXISTS. NOBODY HAS SEEN IT, INCLUDING YOU.", SHEET_W / 2, STATUS_Y);
+  }
+  if (stage === "DEVELOPED" || stage === "SAVED") {
+    text("DEVELOPED " + neg.runs + "x  _  THE NEGATIVE HAS LOST " + floor(neg.wear * 100) + "%", SHEET_W / 2, STATUS_Y);
+  }
+
+  // what to do next
+  fill(GRN);
+  textSize(23);
+  if (stage === "STANDBY") {
+    text("1.  PRESS SHUTTER", SHEET_W / 2, STEP_Y);
+  }
+  if (stage === "EXPOSED") {
+    text("2.  DRAG THE FOUR DIALS, THEN PRESS DEVELOP", SHEET_W / 2, STEP_Y);
+  }
+  if (stage === "DEVELOPED") {
+    text("3.  DEVELOP AGAIN FOR A WORSE ONE, OR KEEP IT", SHEET_W / 2, STEP_Y);
+  }
+  if (stage === "SAVED") {
+    text("SAVED TO YOUR DOWNLOADS  _  PRESS NEW FRAME", SHEET_W / 2, STEP_Y);
+  }
+  textAlign(LEFT);
+}
+
 function drawChemistry() {
   hoverNote = "";
   for (let i = 0; i < dials.length; i++) {
-    dials[i].update();
-    dials[i].display();
+    if (i === heldDial) {
+      dials[i].drag();
+    }
+    if (dials[i].over() === true || i === heldDial) {
+      hoverNote = dials[i].note;
+    }
+    dials[i].display(i === heldDial);
   }
 
-  // the teaching line, centred, only when you hover
+  // what the dial under your hand actually does
   textAlign(CENTER);
-  textSize(10);
+  textSize(15);
   if (hoverNote === "") {
     fill(LINE);
-    text("HOVER A DIAL", SHEET_W / 2, DIAL_Y - 52);
+    text("DRAG A DIAL SIDEWAYS TO MIX THE CHEMISTRY", SHEET_W / 2, NOTE_Y);
   } else {
     fill(BLUE);
-    text(hoverNote, SHEET_W / 2, DIAL_Y - 52);
+    text(hoverNote, SHEET_W / 2, NOTE_Y);
   }
   textAlign(LEFT);
 }
 
 function drawButtons() {
-  let gap = 14;
-  let total = BTN_W * 4 + gap * 3;
-  let x0 = (SHEET_W - total) / 2;
-
-  drawButton(x0, BTN_Y, "SHUTTER", stage === "STANDBY");
-  drawButton(x0 + (BTN_W + gap), BTN_Y, "DEVELOP", stage === "EXPOSED" || stage === "DEVELOPED");
-  drawButton(x0 + (BTN_W + gap) * 2, BTN_Y, "KEEP IT", stage === "DEVELOPED");
-  drawButton(x0 + (BTN_W + gap) * 3, BTN_Y, "NEW FRAME", stage !== "STANDBY");
+  drawButton(buttonX(0), BTN_Y, "SHUTTER", stage === "STANDBY");
+  drawButton(buttonX(1), BTN_Y, "DEVELOP", stage === "EXPOSED" || stage === "DEVELOPED");
+  drawButton(buttonX(2), BTN_Y, "KEEP IT", stage === "DEVELOPED");
+  drawButton(buttonX(3), BTN_Y, "NEW FRAME", stage !== "STANDBY");
 }
 
 function buttonX(i) {
-  let gap = 14;
+  let gap = 16;
   let total = BTN_W * 4 + gap * 3;
   let x0 = (SHEET_W - total) / 2;
   return x0 + (BTN_W + gap) * i;
@@ -620,33 +739,33 @@ function drawButton(x, y, label, on) {
   noFill();
   if (on === true) {
     stroke(RED);
-    strokeWeight(1.6);
+    strokeWeight(2.4);
   } else {
     stroke(LINE);
-    strokeWeight(1);
+    strokeWeight(1.2);
   }
   rect(x, y, BTN_W, BTN_H);
   noStroke();
   if (on === true) {
     fill(RED);
   } else {
-    fill(DIM);
+    fill(LINE);
   }
   textAlign(CENTER);
-  textSize(13);
-  text(label, x + BTN_W / 2, y + BTN_H / 2 + 5);
+  textSize(18);
+  text(label, x + BTN_W / 2, y + BTN_H / 2 + 7);
   textAlign(LEFT);
 }
 
 function drawScanlines() {
   // only over the panel, so the film around it stays clean. drawn out
   // here rather than inside the scale() so the lines stay one pixel.
-  let x1 = ox + 140 * fit;
-  let x2 = ox + 1060 * fit;
-  let y1 = oy + 16 * fit;
+  let x1 = ox + 120 * fit;
+  let x2 = ox + 1080 * fit;
+  let y1 = oy + 14 * fit;
   let y2 = oy + 888 * fit;
 
-  stroke(0, 0, 0, 70);
+  stroke(0, 0, 0, 62);
   strokeWeight(1);
   for (let y = y1; y < y2; y = y + 3) {
     line(x1, y, x2, y);
@@ -663,6 +782,14 @@ function mousePressed() {
   idle = 0;
   let mx = sheetX();
   let my = sheetY();
+
+  // grab a dial and hold it until the mouse is let go
+  for (let i = 0; i < dials.length; i++) {
+    if (dials[i].over() === true) {
+      heldDial = i;
+      dials[i].grab();
+    }
+  }
 
   if (inside(mx, my, buttonX(0), BTN_Y, BTN_W, BTN_H) === true) {
     if (stage === "STANDBY") {
@@ -684,6 +811,10 @@ function mousePressed() {
       reset();
     }
   }
+}
+
+function mouseReleased() {
+  heldDial = -1;
 }
 
 function keyPressed() {
@@ -735,6 +866,7 @@ function reset() {
   stage = "STANDBY";
   neg = new Negative();
   receipt.clear();
+  heldDial = -1;
   idle = 0;
 }
 
