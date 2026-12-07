@@ -7,7 +7,11 @@
 
   <title>Processing Fee</title>
 
-  <link rel="stylesheet" type="text/css" href="style.css">
+  <!-- the ?v= on style.css and sketch.js is a cache buster. browsers
+       hang on to the old files otherwise, and someone opening this on
+       a machine that saw an earlier version gets stale code. bump the
+       number whenever either file changes. -->
+  <link rel="stylesheet" type="text/css" href="style.css?v=4">
 
   <!-- p5 from a CDN, same version as the course template.
        to run with no internet, comment the line below and uncomment the local one. -->
@@ -23,7 +27,8 @@
     </main>
   </div>
 
-  <script src="sketch.js"></script>
+  <!-- the script tag below should always be at the bottom, right before the closing body tag -->
+  <script src="sketch.js?v=4"></script>
 </body>
 
 </html>
