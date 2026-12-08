@@ -97,7 +97,7 @@ function draw() {
   }
   if (flash > 0) { flash = flash - 1; }
 
-  // the picture comes up slowly, the way it does in a tray
+  // the clock on the tank
   if (stage === "DEVELOPING") {
     timer = timer + 1;
     if (timer >= WAIT) { stage = "DONE"; }
@@ -406,8 +406,13 @@ function drawFrame() {
   fill(10, 12, 18);
   rect(FX, FY, FW, FH);
 
-  if (stage === "DEVELOPING" || stage === "DONE" || stage === "SAVED") {
+  if (stage === "DONE" || stage === "SAVED") {
     image(neg.image, FX, FY, FW, FH);
+  } else if (stage === "DEVELOPING") {
+    // nothing is shown while it is in the tank. you cannot watch film
+    // develop any more than you can watch it being exposed.
+    fill(4, 5, 9);
+    rect(FX, FY, FW, FH);
   } else if (stage === "EXPOSED") {
     fill(26, 28, 34);
     rect(FX, FY, FW, FH);
@@ -417,12 +422,9 @@ function drawFrame() {
     text("LATENT", FX + FW / 2, FY + FH / 2 + 8);
   } else if (camReady === true) { drawPreview(); }
 
-  // while it is in the tank, a black veil lifts off the picture
+  // the wait, over the black
   if (stage === "DEVELOPING") {
     noStroke();
-    fill(4, 5, 9, map(timer, 0, WAIT, 255, 0));
-    rect(FX, FY, FW, FH);
-
     fill(GRN);
     textAlign(CENTER);
     textSize(22);
